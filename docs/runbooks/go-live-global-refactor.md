@@ -36,8 +36,6 @@ Every box must be checked before going further.
 - [ ] **Current store app.** With the app version that is live in the stores today:
       login, arm/disarm, notifications, member management. Anything that breaks must be
       fixed (or the new app published) before the backend goes live.
-- [ ] The temporary `[dolynk] incoming` log in `dolynk.webhook.ts` is removed (it prints
-      clip URLs that give access to the client's recordings).
 - [ ] `npm test` passes on the commit you are about to ship.
 
 ## 2. Record the rollback point
