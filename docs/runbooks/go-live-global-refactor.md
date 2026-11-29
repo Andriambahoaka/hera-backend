@@ -13,6 +13,7 @@ What this release changes, in short:
 |---|---|---|
 | MongoDB | Auth on, no public port, replica set | API never starts (existing volume has no users) |
 | Config | Startup refuses missing / weak env vars | API exits at boot |
+| Member accesses | Legacy `access: [1,2,3]` replaced by `accessLevel` 0–3 | Members lose all access until converted (step 5) |
 | Dolynk webhook | Signature required, events deduplicated | Real alarms rejected (401) if the signature rule is wrong |
 | Emails | Brevo API used when `BREVO_API_KEY` is set | Emails fail if that key is not enabled |
 | API responses | 403 `{code, message}` on denied access; `password`, `devCode`, `devicesToken` never returned; some unauthenticated endpoints closed | Older app versions may break |
@@ -125,6 +126,23 @@ docker compose up -d
 Compose restarts `mongo` with auth and the replica set (initialised by its healthcheck, ~30 s),
 then starts the API once `mongo` is healthy.
 
+**Immediately after**, convert the members' device accesses to the new format. Until this
+runs, members (not owners) have no access to their alarm panels:
+
+```bash
+# Dry run: prints each access and its new level, writes nothing
+docker compose exec api node dist/scripts/migrate-access-levels.js
+# Expected on production (4 accesses): three "[1,2,3] -> level 3", one "[1] -> level 2",
+# no "NOT CONVERTED", no "WARNING".
+
+docker compose exec api node dist/scripts/migrate-access-levels.js --apply
+```
+
+Mapping: legacy `access` `[1,2,3]` (any order) → level 3 (admin), `[1]` → level 2 (standard).
+Any other combination is left untouched and printed as `NOT CONVERTED`: stop and decide its
+level before going further. The legacy `access` field is kept, so a rollback still works.
+Running it twice is harmless.
+
 ## 6. Verify
 
 On the server:
@@ -147,6 +165,7 @@ nc -vz <server-ip> 27017                            # must FAIL (database no lon
 In the mobile app:
 
 - [ ] Log in (everyone must log in again if `JWT_SECRET` changed).
+- [ ] Log in as a **member** (not the owner): the alarm panels are listed and can be armed.
 - [ ] Arm / disarm, read the arm state, instant capture.
 - [ ] Trigger a real alarm: the push arrives, and the server log shows `POST /api/notifications 200`.
 - [ ] Forgot-password: email arrives, link opens the app, new password works.
