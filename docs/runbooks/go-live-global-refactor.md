@@ -131,17 +131,29 @@ runs, members (not owners) have no access to their alarm panels:
 
 ```bash
 # Dry run: prints each access and its new level, writes nothing
-docker compose exec api node dist/scripts/migrate-access-levels.js
+docker compose exec api node dist/scripts/migrate-access-levels.js --drop-legacy
 # Expected on production (4 accesses): three "[1,2,3] -> level 3", one "[1] -> level 2",
-# no "NOT CONVERTED", no "WARNING".
+# "legacy fields would be removed from 4 access(es)", no "NOT CONVERTED", no "WARNING".
 
-docker compose exec api node dist/scripts/migrate-access-levels.js --apply
+docker compose exec api node dist/scripts/migrate-access-levels.js --apply --drop-legacy
 ```
 
 Mapping: legacy `access` `[1,2,3]` (any order) → level 3 (admin), `[1]` → level 2 (standard).
 Any other combination is left untouched and printed as `NOT CONVERTED`: stop and decide its
-level before going further. The legacy `access` field is kept, so a rollback still works.
-Running it twice is harmless.
+level before going further. Running it twice is harmless.
+
+`--drop-legacy` removes the old `access` / `hasAccess` fields (agreed with IT). Only run it
+**after** `docker compose up -d`: the old code reads `access` only. Once removed, a code-only
+rollback leaves members without access: roll back with the backup instead (see Rollback).
+
+Check the result (read-only):
+
+```bash
+docker compose exec mongo mongosh <db> --quiet -u hera_root -p ROOT_PASSWORD --authenticationDatabase admin --eval '
+  const c = db.deviceaccesses;
+  print("with accessLevel:", c.countDocuments({accessLevel:{$exists:true}}), "| with access:", c.countDocuments({access:{$exists:true}}));'
+# expected: with accessLevel: 4 | with access: 0
+```
 
 ## 6. Verify
 
@@ -191,6 +203,10 @@ docker compose up -d --build
 The old `docker-compose.yml` starts MongoDB without auth again, and the old `MONGO_URI` in the
 restored `.env` connects without credentials. If the old `MONGO_URI` already contained
 credentials, keep the new one instead.
+
+> After `--drop-legacy`, the members' accesses only exist in the new format, which the old
+> code cannot read. A code-only rollback then leaves members without access to their alarm
+> panels (owners are unaffected): also restore the backup taken in step 4, below.
 
 **Data damaged:** restore the backup as described in
 [mongo-hardening.md › Rollback](./mongo-hardening.md#rollback).

@@ -72,6 +72,39 @@ describe("migrateAccessLevels", () => {
     expect(second.alreadyMigrated).toBe(4);
   });
 
+  it("--drop-legacy removes access/hasAccess and the new code still reads the level", async () => {
+    const { device, docs } = await insertProductionShapes();
+    await raw().updateOne({ _id: docs[0]._id }, { $set: { hasAccess: true } });
+
+    const dry = await migrateAccessLevels(mongoose.connection.db!, { apply: false, dropLegacy: true });
+    expect(dry.legacyRemoved).toBe(4);
+    expect(await raw().countDocuments({ access: { $exists: true } })).toBe(4);
+
+    await migrateAccessLevels(mongoose.connection.db!, { apply: true, dropLegacy: true });
+    expect(await raw().countDocuments({ access: { $exists: true } })).toBe(0);
+    expect(await raw().countDocuments({ hasAccess: { $exists: true } })).toBe(0);
+    expect(await raw().countDocuments({ accessLevel: { $exists: true } })).toBe(4);
+    expect(await getDeviceAccessLevel(String(docs[0].userId), device)).toBe(AccessLevel.ADMIN);
+    expect(await getDeviceAccessLevel(String(docs[3].userId), device)).toBe(AccessLevel.STANDARD);
+  });
+
+  it("--drop-legacy also cleans accesses converted by an earlier run", async () => {
+    await insertProductionShapes();
+    await migrateAccessLevels(mongoose.connection.db!, { apply: true });
+    expect(await raw().countDocuments({ access: { $exists: true } })).toBe(4);
+
+    const report = await migrateAccessLevels(mongoose.connection.db!, { apply: true, dropLegacy: true });
+    expect(report.converted).toHaveLength(0);
+    expect(report.legacyRemoved).toBe(4);
+    expect(await raw().countDocuments({ access: { $exists: true } })).toBe(0);
+  });
+
+  it("--drop-legacy never touches an access it could not convert", async () => {
+    await raw().insertOne({ _id: oid(), userId: oid(), device: oid(), access: [3] });
+    await migrateAccessLevels(mongoose.connection.db!, { apply: true, dropLegacy: true });
+    expect(await raw().countDocuments({ access: [3], accessLevel: { $exists: false } })).toBe(1);
+  });
+
   it("leaves uncovered combinations untouched and reports them", async () => {
     await raw().insertOne({ _id: oid(), userId: oid(), device: oid(), access: [3] });
     const report = await migrateAccessLevels(mongoose.connection.db!, { apply: true });
