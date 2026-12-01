@@ -18,6 +18,9 @@ import { NotificationType } from "./enums/notificationType.enum";
 /** Events that change the alarm state: sent to every user with access. */
 const STATUS_MSG_TYPES = new Set<string>([NotificationType.ARMED, NotificationType.DISARMED]);
 
+/** Events only listed in the activity log: stored, but nobody gets a push. */
+const LOG_ONLY_MSG_TYPES = new Set<string>([NotificationType.PHOTO_CAPTURED]);
+
 export class NotificationService {
   static async createAndSend(payload: CreateNotificationDto) {
     const { deviceId, userId, ...notificationData } = payload;
@@ -34,6 +37,14 @@ export class NotificationService {
         ownerId: device.ownerId,
       },
     });
+
+    if (LOG_ONLY_MSG_TYPES.has(notification.msgType ?? "")) {
+      return {
+        message: "Notification created, not sent",
+        recipients: 0,
+        fcmResponse: [],
+      };
+    }
 
     const recipients = await this.getRecipients(
       device._id,

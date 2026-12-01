@@ -1,6 +1,7 @@
 import request from "supertest";
 import app from "../../src/app";
 import DeviceAccess, { AccessLevel } from "../../src/modules/device/deviceAccess.model";
+import Notification from "../../src/modules/notification/notification.model";
 import { USER_TYPE } from "../../src/modules/user/enums/userType.enum";
 import { DolynkClient } from "../../src/shared/integrations/dolynk/dolynk.client";
 import { useTestDatabase } from "../helpers/db";
@@ -136,15 +137,19 @@ describe("status pushes (armed / disarmed)", () => {
     expect(sent.filter((p) => p.visible).flatMap((p) => p.tokens).sort()).toEqual(["t-admin", "t-owner", "t-standard"]);
   });
 
-  it("other events (e.g. alarms) are not sent to level 1", async () => {
+  it("instant captures are listed in the activity log but not pushed", async () => {
     const h = await household();
     dolynk.getPirCamSnapUrl.mockResolvedValue({ data: { picUrl: "https://cdn.test/p.jpg" } } as any);
-    await request(app)
+    const res = await request(app)
       .post("/api/packs/get-screenshot-url")
       .set("Authorization", bearer(h.owner))
       .send({ deviceId: "PACK1", accessoryId: "a1", channel: 0 });
+    expect(res.status).toBe(200);
 
-    expect(pushes().flatMap((p) => p.tokens)).not.toContain("t-basic");
+    expect(pushes()).toHaveLength(0);
+    const logged = await Notification.find({ msgType: "photoCaptured" });
+    expect(logged).toHaveLength(1);
+    expect(logged[0].filePath).toBe("https://cdn.test/p.jpg");
   });
 });
 
