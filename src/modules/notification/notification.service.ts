@@ -18,33 +18,20 @@ import { NotificationType } from "./enums/notificationType.enum";
 /** Events that change the alarm state: sent to every user with access. */
 const STATUS_MSG_TYPES = new Set<string>([NotificationType.ARMED, NotificationType.DISARMED]);
 
-/** Events only listed in the activity log: stored, but nobody gets a push. */
-const LOG_ONLY_MSG_TYPES = new Set<string>([NotificationType.PHOTO_CAPTURED]);
-
 export class NotificationService {
+  /**
+   * Stores the notification only: it appears in the activity log
+   * (GET /api/notifications) but nobody gets a push. Used for instant captures.
+   */
+  static async createLogOnly(payload: CreateNotificationDto) {
+    const { notification } = await this.store(payload);
+    return notification;
+  }
+
+  /** Stores the notification and pushes it to the users who can see the device. */
   static async createAndSend(payload: CreateNotificationDto) {
-    const { deviceId, userId, ...notificationData } = payload;
-
-    const device = await this.getDevice(deviceId);
-
-    const notification = await Notification.create({
-      ...notificationData,
-      deviceId,
-      userId,
-      device: {
-        _id: device._id,
-        deviceName: device.deviceName,
-        ownerId: device.ownerId,
-      },
-    });
-
-    if (LOG_ONLY_MSG_TYPES.has(notification.msgType ?? "")) {
-      return {
-        message: "Notification created, not sent",
-        recipients: 0,
-        fcmResponse: [],
-      };
-    }
+    const { userId } = payload;
+    const { notification, device } = await this.store(payload);
 
     const recipients = await this.getRecipients(
       device._id,
@@ -111,6 +98,25 @@ export class NotificationService {
   // ------------------------------------------------------------------
   // Helpers
   // ------------------------------------------------------------------
+
+  private static async store(payload: CreateNotificationDto) {
+    const { deviceId, userId, ...notificationData } = payload;
+
+    const device = await this.getDevice(deviceId);
+
+    const notification = await Notification.create({
+      ...notificationData,
+      deviceId,
+      userId,
+      device: {
+        _id: device._id,
+        deviceName: device.deviceName,
+        ownerId: device.ownerId,
+      },
+    });
+
+    return { notification, device };
+  }
 
   private static async getDevice(deviceId: string) {
     const device = await Device.findOne({ deviceId }).select(

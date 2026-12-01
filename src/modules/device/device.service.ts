@@ -384,7 +384,8 @@ static async setMultipleAccess(
       userId: userId,
       filePath: picUrl,
     };
-    await NotificationService.createAndSend(notificationDto);
+    // Listed in the activity log only: no push for instant captures.
+    await NotificationService.createLogOnly(notificationDto);
 
     return { picUrl };
   }
