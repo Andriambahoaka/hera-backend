@@ -138,6 +138,13 @@ app.get("/healthz", (_: Request, res: Response) => {
   res.status(200).send(APP.HEALTH_OK);
 });
 
+// Privacy policy, linked from the App Store / Play Store listings: keep the URL stable.
+// Its language toggle lives in public/privacy_policy.js (helmet's CSP blocks inline scripts).
+app.get("/privacy", (_: Request, res: Response) => {
+  res.set("Cache-Control", "public, max-age=3600");
+  res.sendFile(path.join(__dirname, "../public/privacy_policy.html"));
+});
+
 // Universal Links / App Links files, reset-link fallback page, legacy /deeplink.
 app.use(deepLinkRoutes);
 
