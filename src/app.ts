@@ -138,12 +138,15 @@ app.get("/healthz", (_: Request, res: Response) => {
   res.status(200).send(APP.HEALTH_OK);
 });
 
-// Privacy policy, linked from the App Store / Play Store listings: keep the URL stable.
-// Its language toggle lives in public/privacy_policy.js (helmet's CSP blocks inline scripts).
-app.get("/privacy", (_: Request, res: Response) => {
+// Public pages linked from the App Store / Play Store listings: keep these URLs stable.
+// Their FR/EN toggle lives in public/lang-toggle.js (helmet's CSP blocks inline scripts).
+const sendPublicPage = (file: string) => (_: Request, res: Response) => {
   res.set("Cache-Control", "public, max-age=3600");
-  res.sendFile(path.join(__dirname, "../public/privacy_policy.html"));
-});
+  res.sendFile(path.join(__dirname, "../public", file));
+};
+app.get("/privacy", sendPublicPage("privacy_policy.html"));
+// Required by Google Play: how to delete an account, reachable without the app.
+app.get("/delete-account", sendPublicPage("delete_account.html"));
 
 // Universal Links / App Links files, reset-link fallback page, legacy /deeplink.
 app.use(deepLinkRoutes);

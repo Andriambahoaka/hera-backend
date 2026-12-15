@@ -12,6 +12,8 @@ const router = express.Router();
 const upload = multer();
 
 router.get('/me', userAuth, UserController.getMe);
+// Before '/:id', which would otherwise capture "me".
+router.delete('/me', userAuth, UserController.deleteMe);
 
 // Password 
 router.post('/create-password', userAuth, UserController.createPassword);

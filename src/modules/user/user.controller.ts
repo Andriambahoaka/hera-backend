@@ -73,6 +73,11 @@ export const createPassword = asyncHandler(async (req: Request, res: Response) =
   return sendSuccess(res, result);
 });
 
+export const deleteMe = asyncHandler(async (req: Request, res: Response) => {
+  const result = await UserService.deleteMe(req.auth!.userId, req.body?.password);
+  return sendSuccess(res, result);
+});
+
 export const deleteUserById = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.params.id as string;
   if (!userId) { throw new AppError(USER_ERRORS.USER_ID_REQUIRED); }

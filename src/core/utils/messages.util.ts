@@ -2,6 +2,7 @@ export const SUCCESS = {
   // User
   USER_UPDATED: "Utilisateur mis à jour avec succès.",
   USER_DELETED: "Utilisateur et accès au pack supprimés avec succès.",
+  ACCOUNT_DELETED: "Compte supprimé avec succès.",
   USERS_FETCHED: "Utilisateurs récupérés avec succès.",
   OWNERS_FETCHED: "Liste des propriétaires récupérée avec succès.",
   USERS_BY_OWNER_FETCHED: "Utilisateurs par propriétaire récupérés avec succès.",

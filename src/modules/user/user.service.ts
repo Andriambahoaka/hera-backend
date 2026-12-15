@@ -20,7 +20,7 @@ import { generateTempPassword } from "../../shared/utils/password.util";
 import * as emailService from "../../infrastructure/email/email.service";
 import { DeviceService } from "../device/device.service";
 import { ActivityService } from "../activity/activity.service";
-import { ActivityType } from "../activity/activity.model";
+import Activity, { ActivityType } from "../activity/activity.model";
 import { getActivityActor } from "../activity/activity.helper";
 import Notification from "../notification/notification.model";
 import Device from "../device/device.model";
@@ -416,6 +416,92 @@ export class UserService {
     );
 
     return SUCCESS.ONBOARDING_COMPLETED;
+  }
+
+  /**
+   * Self-service account deletion (required by the stores), confirmed by the password.
+   *   - member/admin: their account and accesses; household log entries they
+   *     triggered are kept but no longer point to them.
+   *   - owner: the whole household: member accounts, packs, accesses,
+   *     notifications and activities.
+   * No transaction: the user document goes last, so a failure midway leaves an
+   * account that can retry the deletion.
+   */
+  static async deleteMe(userId: string, password: unknown) {
+    if (typeof password !== "string" || !password) {
+      throw new AppError(USER_ERRORS.PASSWORD_REQUIRED);
+    }
+
+    const user = await User.findById(userId).select("+password");
+    if (!user) {
+      throw new AppError(USER_ERRORS.USER_NOT_FOUND);
+    }
+    if (!(await bcrypt.compare(password, user.password))) {
+      throw new AppError(USER_ERRORS.PASSWORD_INCORRECT);
+    }
+
+    if (user.userType !== USER_TYPE.OWNER) {
+      await this.revokeAllAccess([userId]);
+      await this.destroyProfileImages([user.imagePublicId]);
+      await DeviceAccess.deleteMany({ userId });
+      await Notification.updateMany({ userId }, { $unset: { userId: 1 } });
+      if (user.ownerId) {
+        await ActivityService.addActivity({
+          ownerId: user.ownerId,
+          type: ActivityType.DELETE_MEMBER,
+          actor: { _id: user._id.toString(), name: user.name },
+          targetUser: { _id: user._id.toString(), name: user.name },
+        });
+      }
+      await User.deleteOne({ _id: userId });
+      return { message: SUCCESS.ACCOUNT_DELETED };
+    }
+
+    const members = await User.find({ ownerId: userId }).select("_id imagePublicId").lean();
+    const memberIds = members.map((m) => m._id.toString());
+    const deviceIds = (await Device.find({ ownerId: userId }).select("_id").lean()).map((d) => d._id);
+
+    await this.revokeAllAccess(memberIds);
+    await this.destroyProfileImages([user.imagePublicId, ...members.map((m) => m.imagePublicId)]);
+
+    await DeviceAccess.deleteMany({
+      $or: [{ device: { $in: deviceIds } }, { userId: { $in: [userId, ...memberIds] } }],
+    });
+    await Notification.deleteMany({ "device.ownerId": userId });
+    await Activity.deleteMany({ ownerId: userId });
+    await Device.deleteMany({ ownerId: userId });
+    await User.deleteMany({ _id: { $in: memberIds } });
+    await User.deleteOne({ _id: userId });
+
+    return { message: SUCCESS.ACCOUNT_DELETED };
+  }
+
+  /** Tells each user's app it lost access to every pack, before their tokens disappear. */
+  private static async revokeAllAccess(userIds: string[]) {
+    const accesses = await DeviceAccess.find({ userId: { $in: userIds } })
+      .populate<{ device: { deviceId: string } | null }>("device", "deviceId")
+      .lean();
+    for (const id of userIds) {
+      await NotificationService.sendAccessChanged(
+        id,
+        accesses
+          .filter((a) => a.device && a.userId.toString() === id)
+          .map((a) => ({ deviceId: a.device!.deviceId, accessLevel: AccessLevel.NONE }))
+      );
+    }
+  }
+
+  /** Best effort: a Cloudinary failure must not block the account deletion. */
+  private static async destroyProfileImages(publicIds: (string | null | undefined)[]) {
+    await Promise.all(
+      publicIds
+        .filter((id): id is string => !!id)
+        .map((id) =>
+          cloudinary.uploader.destroy(id).catch((err: Error) => {
+            console.error("Cloudinary destroy failed:", err.message);
+          })
+        )
+    );
   }
 
   static async deleteUserByAdmin(id: string) {

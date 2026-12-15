@@ -104,4 +104,14 @@ export const USER_ERRORS = {
     status: HTTP_STATUS.BAD_REQUEST,
     message: "Member user type must have a non-empty access list",
   },
+  PASSWORD_REQUIRED: {
+    code: "PASSWORD_REQUIRED",
+    status: HTTP_STATUS.BAD_REQUEST,
+    message: "Password is required to delete the account",
+  },
+  PASSWORD_INCORRECT: {
+    code: "PASSWORD_INCORRECT",
+    status: HTTP_STATUS.BAD_REQUEST,
+    message: "Password is incorrect",
+  },
 };
