@@ -36,7 +36,6 @@ describe("Phase 4: household management", () => {
 });
 
 describe("Phase 5: data integrity", () => {
-  it.todo("logout removes the device token");
   it.todo("deleting an owner removes members, devices, accesses, activities and notifications");
   it.todo("deleting a device removes its access records");
   it.todo("image upload rejects files over 2MB and non-images");

@@ -387,6 +387,12 @@ export class UserService {
   }
 
   static async addDeviceToken(userId: string, deviceToken: string) {
+    // A push token identifies one phone: detach it from any account previously
+    // used on that phone, so it stops receiving that household's alerts.
+    await User.updateMany(
+      { _id: { $ne: userId }, devicesToken: deviceToken },
+      { $pull: { devicesToken: deviceToken } }
+    );
     await User.updateOne(
       { _id: userId },
       { $addToSet: { devicesToken: deviceToken } }
@@ -401,7 +407,7 @@ export class UserService {
     if (deviceToken) {
       await User.findByIdAndUpdate(userId, {
         $pull: {
-          deviceTokens: deviceToken,
+          devicesToken: deviceToken,
         },
       });
     }
